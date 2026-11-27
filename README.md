@@ -7,6 +7,13 @@ The project covers the hardware design: schematic, PCB layout and design documen
 > Course project (microcontroller systems) — 2026.
 > *Thiết bị đeo ngực đo nhịp thở bằng IMU, dùng STM32F103C8T6. Bài tập lớn môn Vi xử lý.*
 
+| Schematic (6 sheets) | PCB |
+|---|---|
+| [![Schematic overview](images/schematic_overview.png)](images/schematic_overview.png) | [![PCB placement preview](images/pcb_placement_3d.png)](images/pcb_placement_3d.png) |
+| Rev v1.2: Top, MCU, Power, Sensor, Comms, Current measurement | Placement preview from an earlier revision, before routing and before the load switches were removed |
+
+Full-size sheets: [`images/`](images/).
+
 ## Highlights
 
 - **6-sheet hierarchical schematic**: Top sheet, MCU, Power, Sensor, Comms, Current measurement.
