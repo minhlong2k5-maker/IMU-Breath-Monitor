@@ -1,0 +1,56 @@
+Designator,Value,MPN,Manufacturer,Footprint
+U1,STM32F103C8T6,STM32F103C8T6,STMicroelectronics,LQFP-48_7x7mm_P0.5mm
+C1,100nF X7R,,,C_0805
+C2,100nF X7R,,,C_0805
+C3,100nF X7R,,,C_0805
+C4,4.7uF X5R,,,C_0805
+FB1,Ferrite 600R@100MHz,,,L_0805
+C5,1uF X7R,,,C_0805
+C6,10nF X7R,,,C_0805
+C7,100nF X7R,,,C_0805
+C8,20pF C0G,,,C_0805
+C9,20pF C0G,,,C_0805
+C12,100nF X7R,,,C_0805
+R1,10k 1%,,,R_0805
+R2,10k 1%,,,R_0805
+R3,0R,,,R_0805
+R4,10k 1%,,,R_0805
+R5,1k 1%,,,R_0805
+Y1,8MHz,,,Crystal_THT_HC49_2pin
+D1,LED green,,,LED_0805
+SW1,RESET,,,SW_SMD_3x6_2pin
+SW2,USER,,,SW_SMD_3x6_2pin
+J1,BOOT0 jumper,,,PinHeader_1x02_P2.54mm_Vertical
+J2,SWD,,,PinHeader_1x05_P2.54mm_Vertical
+J3,UART1 debug,,,PinHeader_1x03_P2.54mm_Vertical
+TP1,MCO,,,TestPoint_Pad_D1.5mm
+TP2,3V3,,,TestPoint_Pad_D1.5mm
+TP3,GND,,,TestPoint_Pad_D1.5mm
+M5,TP4056 Type-C + DW01/8205,,,Module_TP4056_TypeC_6Pad
+J4,LiPo Header XH2.54 2P,,,XH2.54M-2
+SW3,CON 2 KF301 5.08,,,Con 2 KF301 5.08
+U2,RT9013-33GB,RT9013-33GB,Richtek,SOT-23-5
+C13,1uF X7R,,,C_0805
+C14,1uF X7R,,,C_0805
+C15,10uF X5R,,,C_0805
+R8,470k 1%,,,R_0805
+R9,470k 1%,,,R_0805
+C16,100nF X7R,,,C_0805
+TP4,VBAT_SYS,,,TestPoint_Pad_D1.5mm
+TP5,VBAT_ADC,,,TestPoint_Pad_D1.5mm
+JP1,GY-521 MPU-6050,,,PinHeader_1x08_P2.54mm_Vertical
+C17,10uF X5R,,,C_0805
+R11,4.7k 1%,,,R_0805
+R12,4.7k 1%,,,R_0805
+M4,OLED 1.3in SH1106 I2C,,,PinHeader_1x04_P2.54mm_Vertical
+C18,10uF X5R,,,C_0805
+R14,4.7k 1%,,,R_0805
+R15,4.7k 1%,,,R_0805
+JP2,MicroSD mini 3V3,,,PinHeader_1x06_P2.54mm_Vertical
+JP3,HC-05 ZS-040 6P,,,PinHeader_1x06_P2.54mm_Vertical
+J5,J_IMEAS,,,PinHeader_1x02_P2.54mm_Vertical
+R21,0R1 1%,,,R_0805
+U3,INA219AIDR,INA219AIDR,Texas Instruments,SOIC-8_3.9x4.9mm_P1.27mm
+C21,100nF X7R,,,C_0805
+R29,100k 1%,,,R_0805
+TP16,VDDA,,,TestPoint_Pad_D1.5mm

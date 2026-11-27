@@ -1,0 +1,15 @@
+# Altium history, previews, logs and generated outputs
+History/
+__Previews/
+Project Logs for */
+Project Outputs for */
+*.PrjPcbStructure
+*.SchDocPreview
+*.PcbDocPreview
+*.Zip
+*.LOG
+*.ERR
+*.bak
+*.DrcRules.log.jsonl
+*.htm.LOG
+~$*
