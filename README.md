@@ -9,8 +9,8 @@ The project covers the hardware design: schematic, PCB layout and design documen
 
 | Schematic (6 sheets) | PCB |
 |---|---|
-| [![Schematic overview](images/schematic_overview.png)](images/schematic_overview.png) | [![PCB placement preview](images/pcb_placement_3d.png)](images/pcb_placement_3d.png) |
-| Rev v1.2: Top, MCU, Power, Sensor, Comms, Current measurement | Placement preview from an earlier revision, before routing and before the load switches were removed |
+| [![Schematic overview](images/schematic_overview.png)](images/schematic_overview.png) | [![PCB 3D view](images/pcb_3d.png)](images/pcb_3d.png) |
+| Rev v1.2: Top, MCU, Power, Sensor, Comms, Current measurement | Rev v1.1: routed 2-layer board, 3D view in Altium |
 
 Full-size sheets: [`images/`](images/).
 
