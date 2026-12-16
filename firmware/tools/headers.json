@@ -1,0 +1,22 @@
+{
+ "imu": {
+  "swd": {
+   "ref": "J2",
+   "pins": [
+    "3V3_MAIN",
+    "SWCLK",
+    "GND",
+    "SWDIO",
+    "NRST"
+   ]
+  },
+  "uart": {
+   "ref": "J3",
+   "pins": [
+    "GND",
+    "UART1_TX",
+    "UART1_RX"
+   ]
+  }
+ }
+}

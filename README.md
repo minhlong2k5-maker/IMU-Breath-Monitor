@@ -2,7 +2,7 @@
 
 A chest-worn device that measures **breathing rate** from chest-wall motion using an IMU (MPU-6050).
 Built around an **STM32F103C8T6**, it shows results on a 1.3" OLED, logs to MicroSD and streams data over Bluetooth.
-The project covers the hardware design: schematic, PCB layout and design documentation, done in **Altium Designer**.
+The repository holds the hardware (schematic and PCB, **Altium Designer**) and the firmware (PlatformIO).
 
 > Course project (microcontroller systems) — 2026.
 > *Thiết bị đeo ngực đo nhịp thở bằng IMU, dùng STM32F103C8T6. Bài tập lớn môn Vi xử lý.*
@@ -10,18 +10,18 @@ The project covers the hardware design: schematic, PCB layout and design documen
 | Schematic (6 sheets) | PCB |
 |---|---|
 | [![Schematic overview](images/schematic_overview.png)](images/schematic_overview.png) | [![PCB 3D view](images/pcb_3d.png)](images/pcb_3d.png) |
-| Rev v1.2: Top, MCU, Power, Sensor, Comms, Current measurement | Rev v1.1: routed 2-layer board, 3D view in Altium |
+| Images show rev v1.2: Top, MCU, Power, Sensor, Comms, Current measurement | Image shows rev v1.1: routed 2-layer board, 3D view in Altium |
 
 Full-size sheets: [`images/`](images/).
 
 ## Highlights
 
 - **6-sheet hierarchical schematic**: Top sheet, MCU, Power, Sensor, Comms, Current measurement.
-- **2-layer PCB, 70 × 90 mm**, designed for hand soldering (0805 passives, plug-in modules).
-- **55 components, 36 nets**. ERC clean, netlist checked against a machine-readable design spec.
+- **2-layer PCB, 49.4 × 58 mm (v1.3)**, designed for hand soldering (0805 passives, plug-in modules).
+- ERC clean, netlist checked against a machine-readable design spec.
 - **Routed board**: GND pour on both layers, a stitching-via grid (150 mil), tented vias, teardrops, 4 × M3 mounting holes.
   DRC is clean apart from silkscreen-overlap warnings.
-- **Built-in current measurement**: INA219 with a 0.1 Ω shunt, plus a jumper (J_IMEAS) for an external ammeter.
+- **Built-in current measurement**: INA219 with a 0.22 Ω shunt, plus a jumper (J_IMEAS) for an external ammeter.
   It is used to profile power consumption.
 - Peripherals are **plug-in modules on headers** (IMU, MicroSD, HC-05, OLED, TP4056 charger), which lowers risk for a first board.
 
@@ -31,7 +31,7 @@ Full-size sheets: [`images/`](images/).
 flowchart LR
   USB[USB-C] --> CHG[TP4056 + DW01/8205 module]
   BAT[LiPo 1S 1000 mAh] <--> CHG
-  CHG --> SW[Power switch] --> J5[J_IMEAS jumper] --> SH[0.1 Ω shunt + INA219] --> VSYS((VBAT_SYS 3.0–4.2 V))
+  CHG --> SW[Power switch] --> J5[J_IMEAS jumper] --> SH[0.22 Ω shunt + INA219] --> VSYS((VBAT_SYS 3.0–4.2 V))
   VSYS --> LDO[RT9013-33 LDO] --> V33((3V3))
   VSYS --> DIV[470k/470k divider] --> MCU
   VSYS --> BT[HC-05 Bluetooth]
@@ -57,7 +57,7 @@ flowchart LR
 | Storage | MicroSD module | SPI1 |
 | Display | 1.3" OLED SH1106 | I2C2 (separate from the IMU bus so screen refreshes don't delay sampling) |
 | Wireless | HC-05 (ZS-040) | USART2 + STATE pin |
-| Power profiling | INA219 + 0.1 Ω 1 % shunt | Shares I2C2; jumper for an external meter |
+| Power profiling | INA219 + 0.22 Ω 1 % shunt | Shares I2C2; jumper for an external meter |
 | Debug | SWD header, UART1 header, BOOT0 jumper, test points | |
 
 Full pin assignment: [`docs/PINMAP.md`](docs/PINMAP.md). Bill of materials: [`docs/BOM.csv`](docs/BOM.csv).
@@ -72,11 +72,27 @@ Full pin assignment: [`docs/PINMAP.md`](docs/PINMAP.md). Bill of materials: [`do
 | Via | 0.6 mm pad / 0.3 mm drill, tented |
 | Ground | Pour on Top + Bottom, stitching vias on a 150 mil grid |
 
-## Breathing-rate algorithm (planned firmware)
+## Firmware
 
-- Breathing is about 0.1–1 Hz, so sampling the IMU at 25–50 Hz is enough.
-- Band-pass filter around 0.1–0.7 Hz, then count peaks or run a sliding-window FFT to get breaths per minute.
-- The Cortex-M3 has no FPU, so the firmware uses fixed-point maths or low-rate float.
+PlatformIO + STM32duino, in [`firmware/`](firmware/):
+
+- Reads the MPU-6050 FIFO at 50 Hz, filters all six axes and finds the breathing period with a combined autocorrelation
+  over a 30 s window (6–40 breaths per minute). No number is shown while the wearer is moving.
+- Shows the result on the OLED and sends it over HC-05 every second. MicroSD logging is not written yet.
+- Self-test for every hardware block (`all`), raw CSV logging (`log`); recorded data can be replayed through the same algorithm on a PC.
+
+```powershell
+cd firmware
+pio run                             # build
+.\nap imu --register --test         # flash with ST-Link, verify, run the self-test (Windows)
+```
+
+| Header | Pin 1 → last |
+|---|---|
+| SWD (J2) | 3V3, SWCLK, GND, SWDIO, NRST |
+| UART (J3, 115200 8N1, 3.3 V) | GND, TX, RX |
+
+Bring-up checklist: [`firmware/docs/BRINGUP.md`](firmware/docs/BRINGUP.md). Tuning: [`firmware/docs/HIEU_CHINH.md`](firmware/docs/HIEU_CHINH.md) (Vietnamese).
 
 ## Repository layout
 
@@ -85,6 +101,9 @@ hardware/          Altium project: .PrjPcb, 6 × .SchDoc, .PcbDoc, SchLib/PcbLib
 hardware/3D/       STEP models used by the footprints
 docs/BOM.csv       Bill of materials
 docs/PINMAP.md     STM32 pin assignment
+docs/*.pdf         Schematic (v1.3) and assembly drawing
+fabrication/       Gerber + drill (zip), pick & place (v1.3)
+firmware/          PlatformIO project
 ```
 
 Open `hardware/IMU_Breath.PrjPcb` in Altium Designer (24 or newer).
@@ -94,9 +113,9 @@ Open `hardware/IMU_Breath.PrjPcb` in Altium Designer (24 or newer).
 - [x] Requirements, architecture, part selection
 - [x] Schematic (6 sheets, ERC clean)
 - [x] PCB placement, routing, ground pour, DRC
-- [ ] Gerber export and fabrication
+- [x] Gerber export (v1.3), boards ordered
 - [ ] Bring-up and power measurements
-- [ ] Firmware (sensor driver, filtering, BLE/SD logging)
+- [ ] Firmware: written and tested on a PC, **not run on hardware yet**; SD logging still to do
 
 ## Design notes and known risks
 
