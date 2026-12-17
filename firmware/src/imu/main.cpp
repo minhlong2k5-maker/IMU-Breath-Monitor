@@ -1,8 +1,10 @@
 // IMU_Breath: đo nhịp thở + kiểm tra từng khối. Lệnh qua UART1 115200, gõ "help" để xem.
-#include <SPI.h>
 #include "breath.h"
 #include "bringup.h"
+#include "fat_log.h"
+#include "motor_report.h"
 #include "params.h"
+#include "sdcard.h"
 
 static TwoWire busImu(PIN_I2C1_SDA, PIN_I2C1_SCL);
 static TwoWire busSys(PIN_I2C2_SDA, PIN_I2C2_SCL);
@@ -80,38 +82,52 @@ static void testSys(const char *)
   screenRetry = millis() | 1;
 }
 
-static uint8_t sdCmd(SPIClass &spi, uint8_t cmd, uint32_t arg, uint8_t crc)
+// ---------- Ghi thẻ SD: 6 trục + nhịp thở, 50 dòng/giây ----------
+static FatLog card;
+static float sdOn = 1;                         // thông số "sdlog"
+static uint32_t cardRetry, cardRow, cardT0;
+static const char *cardErr = "";
+
+static void cardStop()                         // chốt file đang ghi; lần ghi sau mở file mới
 {
-  spi.transfer(0xFF);
-  spi.transfer(0x40 | cmd);
-  for (int s = 24; s >= 0; s -= 8) spi.transfer((uint8_t)(arg >> s));
-  spi.transfer(crc);
-  uint8_t r = 0xFF;
-  for (int i = 0; i < 10 && (r & 0x80); i++) r = spi.transfer(0xFF);
-  return r;
+  card.sync();
+  card = FatLog();
+  cardRetry = 0;
+}
+
+static bool cardStart()
+{
+  cardRetry = millis() | 1;
+  cardErr = sdOpen();
+  if (!cardErr) cardErr = card.create(sdIo);
+  if (cardErr) return false;
+  for (const char *p = "ms,ax,ay,az,gx,gy,gz,bpm\r\n"; *p;) card.put(*p++);
+  cardRow = 0;
+  cardT0 = millis();
+  return card.sync();
+}
+
+static void pollCard()
+{
+  static uint32_t last;
+  if (!sdOn) {
+    if (card.ok()) cardStop();
+    return;
+  }
+  if (!card.ok()) {
+    if (!cardRetry || millis() - cardRetry > 10000) cardStart();   // chưa cắm thẻ: thử lại mỗi 10 giây
+  } else if (millis() - last >= 5000) {        // mất điện đột ngột chỉ mất tối đa 5 giây cuối
+    last = millis();
+    card.sync();
+  }
 }
 
 static void testSd(const char *)
 {
-  SPIClass spi(PIN_SPI1_MOSI, PIN_SPI1_MISO, PIN_SPI1_SCK);
-  digitalWrite(PIN_SD_CS, HIGH);
-  pinMode(PIN_SD_CS, OUTPUT);
-  spi.begin();
-  spi.beginTransaction(SPISettings(400000, MSBFIRST, SPI_MODE0));
-  for (int i = 0; i < 10; i++) spi.transfer(0xFF);   // >= 74 xung khi CS cao để thẻ vào chế độ SPI
-  digitalWrite(PIN_SD_CS, LOW);
-  uint8_t r0 = 0xFF;
-  for (int i = 0; i < 5 && r0 != 0x01; i++) r0 = sdCmd(spi, 0, 0, 0x95);
-  uint8_t r8 = r0 == 0x01 ? sdCmd(spi, 8, 0x1AA, 0x87) : 0xFF;
-  uint8_t echo = 0;
-  if (r8 == 0x01) for (int i = 0; i < 4; i++) echo = spi.transfer(0xFF);
-  digitalWrite(PIN_SD_CS, HIGH);
-  spi.transfer(0xFF);
-  spi.endTransaction();
-  spi.end();
-  if (r0 != 0x01) report(false, "sd", "the khong tra loi CMD0: chua cam the, sai day hoac MISO ho");
-  else if (r8 == 0x01) report(echo == 0xAA, "sd", echo == 0xAA ? "the SDHC/SDv2 tra loi dung" : "CMD8 doc sai");
-  else report(true, "sd", "the doi cu (SDv1) tra loi dung");
+  cardStop();
+  const bool ok = cardStart();
+  if (ok) report(true, "sd", sdMegabytes(), " MB, ghi duoc file NHIP so ", card.number());
+  else report(false, "sd", cardErr ? cardErr : "ghi the loi");
 }
 
 static void testBt(const char *)
@@ -158,6 +174,34 @@ static void mcoOut(const char *)
 static Breath breath;
 static uint32_t lost, computeMs;                     // số lần tràn FIFO; thời gian tính lâu nhất
 
+static uint32_t csvRow;                              // trục thời gian của log theo số mẫu, đều tuyệt đối 20 ms
+
+struct CardOut : Print {
+  size_t write(uint8_t c) override { card.put(c); return 1; }
+  using Print::write;
+};
+
+static void printRow(Print &out, uint32_t ms, const float a[3], const float w[3])
+{
+  out.print(ms);
+  for (int i = 0; i < 3; i++) { out.print(','); out.print(a[i], 4); }
+  for (int i = 0; i < 3; i++) { out.print(','); out.print(w[i], 2); }
+  out.print(',');
+  if (!isnan(breath.bpm())) out.print(breath.bpm(), 1);
+  out.println();
+}
+
+// 30 kết quả gần nhất, mỗi giây một số, mỗi số tính trên 30 giây: trung bình của chúng ứng với 60 giây vừa qua
+static float recent[30];
+static uint8_t recentAt;
+
+static void lostSamples()                            // trục thời gian trên thẻ nhảy theo đồng hồ, không dồn lại
+{
+  breath.reset();
+  for (float &x : recent) x = NAN;
+  cardRow = max(cardRow, (millis() - cardT0) / 20);
+}
+
 // 50 Hz vào FIFO của chip: vòng lặp chính bận tới ~0,8 s (tính toán, vẽ OLED) vẫn không mất mẫu
 static bool imuStart()
 {
@@ -176,11 +220,9 @@ static bool imuStart()
   mpuWrite(0x1C, 0x00);                              // +-2 g
   mpuWrite(0x23, 0x78);                              // FIFO: gyro XYZ + gia tốc XYZ
   mpuWrite(0x6A, 0x04);
-  breath.reset();
+  lostSamples();
   return mpuWrite(0x6A, 0x40);
 }
-
-static uint32_t csvRow;                              // trục thời gian của log theo số mẫu, đều tuyệt đối 20 ms
 
 static bool pollImu(bool csv)      // true = có kết quả nhịp thở mới
 {
@@ -202,14 +244,18 @@ static bool pollImu(bool csv)      // true = có kết quả nhịp thở mới
     mpuWrite(0x6A, 0x04);
     mpuWrite(0x6A, 0x40);
     lastData = millis();
-    breath.reset();
+    lostSamples();
     lost++;
     return false;
   }
   bool fresh = false;
   for (; bytes >= 12; bytes -= 12) {
     uint8_t d[12];
-    if (!regRead(busImu, MPU, 0x74, d, 12)) return fresh;
+    if (!regRead(busImu, MPU, 0x74, d, 12)) {        // đọc dở thì các trục trong FIFO lệch chỗ nhau: phải mở lại từ đầu
+      imuReady = false;
+      imuRetry = millis() | 1;
+      return fresh;
+    }
     lastData = millis();
     float a[3], w[3];
     for (int i = 0; i < 3; i++) {
@@ -219,13 +265,13 @@ static bool pollImu(bool csv)      // true = có kết quả nhịp thở mới
     const uint32_t t = millis();
     if (breath.add(a, w)) {
       fresh = true;
+      recent[recentAt++ % 30] = breath.bpm();
       computeMs = max(computeMs, millis() - t);
     }
-    if (csv) {
-      Dbg.print(csvRow++ * 20);
-      for (float x : a) { Dbg.print(','); Dbg.print(x, 4); }
-      for (float x : w) { Dbg.print(','); Dbg.print(x, 2); }
-      Dbg.println();
+    if (csv) printRow(Dbg, csvRow++ * 20, a, w);
+    if (card.ok()) {
+      static CardOut out;
+      printRow(out, cardRow++ * 20, a, w);
     }
   }
   return fresh;
@@ -248,13 +294,49 @@ static void cmdLog(const char *arg)
 {
   const uint32_t ms = constrain(parseNum(arg), 1, 3600) * 1000, t0 = millis();
   flushInput();
-  Dbg.println("ms,ax,ay,az,gx,gy,gz");
+  Dbg.println("ms,ax,ay,az,gx,gy,gz,bpm");
   pollImu(false);                                    // bỏ mẫu cũ đang nằm trong FIFO
   csvRow = 0;
   while (millis() - t0 < ms && !Dbg.available()) {
     pollImu(true);
+    pollCard();
     delay(20);
   }
+}
+
+// Đếm nhịp thở bằng mắt đúng 60 giây rồi gõ số đếm được -> MAE, Bland–Altman
+static void cmdCompare(const char *)
+{
+  flushInput();
+  Dbg.println("Dem nhip tho trong dung 60 giay, het gio go ngay so dem duoc roi Enter. Lam lai bao nhieu lan cung duoc, go x de ket thuc.");
+  Dbg.println("ms,mach,maydo");
+  Agreement g;
+  float ref;
+  while (askNumber(ref, [] { pollImu(false); pollCard(); return true; })) {
+    float sum = 0;
+    int n = 0;
+    for (float x : recent) if (!isnan(x)) { sum += x; n++; }
+    if (n < 20) {
+      Dbg.println("60 giay vua roi mach khong do duoc lien tuc (cu dong, tin hieu yeu), bo qua lan nay");
+      continue;
+    }
+    g.add(sum / n, ref);
+    Dbg.print(millis()); Dbg.print(','); Dbg.print(sum / n, 2); Dbg.print(','); Dbg.println(ref, 2);
+  }
+  report(g.n > 0, "compare", g.n, " cap, MAE=", g.mae(), ", lech TB=", g.bias(), ", gioi han 95%=", g.bias() - g.limit(), " .. ", g.bias() + g.limit());
+}
+
+static void cmdPower(const char *arg)
+{
+  cardStop();
+  if (imuReady) mpuWrite(0x6B, 0x40);                // IMU ngủ, sau lệnh này tự khởi động lại
+  imuReady = false;
+  imuRetry = 0;
+  screenReady = false;
+  if (!i2cStart(busSys, PIN_I2C2_SDA, PIN_I2C2_SCL, "i2c2")) return;
+  Dbg.println("IMU ngu; HC-05 va the SD van co nguon (rut ra neu muon do rieng phan con lai)");
+  powerCommand(arg, busSys, R_SHUNT);
+  screenRetry = millis() | 1;
 }
 
 static void drawScreen()
@@ -268,6 +350,9 @@ static void drawScreen()
   }
   oledLine(busSys, 3, "NHIP THO / PHUT", false);
   oledLine(busSys, 5, stateName(), false);
+  if (card.ok()) snprintf(s, sizeof s, "DANG GHI NHIP%04d", card.number());
+  else snprintf(s, sizeof s, sdOn ? "KHONG GHI DUOC THE" : "");
+  oledLine(busSys, 6, s, false);
   const int cv = lroundf(readPinVolt(PIN_VBAT_ADC) * vbatDiv * 100);   // đơn vị 0,01 V
   snprintf(s, sizeof s, "PIN %d.%02d V%s", cv / 100, cv % 100, cv < 340 ? "  SAP HET" : "");
   oledLine(busSys, 7, s, false);
@@ -297,6 +382,7 @@ const Param PARAMS[] = {
   {"bpmmin", &breath.bpmMin, 5, 20, "nhip/phut"},
   {"bpmmax", &breath.bpmMax, 20, 60, "nhip/phut"},
   {"vbat", &vbatDiv, 1, 4, "he so chia ap pin; chinh theo dong ho do"},
+  {"sdlog", &sdOn, 0, 1, "1 = tu ghi the SD khi co the"},
   {"btbaud", &btBaud, 1200, 115200, "toc do HC-05 (save roi reset)"},
 };
 const int PARAM_COUNT = sizeof(PARAMS) / sizeof(PARAMS[0]);
@@ -306,12 +392,14 @@ const Cmd CMDS[] = {
   {"vdda", "do 3V3 qua VREFINT", true, testVdda},
   {"imu", "MPU6050: ID, gia toc, chan INT", true, testMpu},
   {"sys", "INA219, do pin, OLED", true, testSys},
-  {"sd", "the microSD", true, testSd},
+  {"sd", "the microSD: mo the, tao file moi, ghi thu", true, testSd},
   {"bt", "HC-05 co nguon khong", true, testBt},
   {"btn", "nut USER (bam tay)", false, testBtn},
   {"chat", "chat voi dien thoai qua HC-05", false, bridgeBt},
   {"stat", "nhip tho dang do", false, cmdStat},
   {"log", "log <giay>: in CSV 6 truc, 50 dong/giay", false, cmdLog},
+  {"compare", "so voi nhip tho dem bang mat trong 60 giay", false, cmdCompare},
+  {"power", "dong pin theo che do run/slow/sleep/stop/standby", false, cmdPower},
   {"mco", "xuat 8 MHz ra TP1", false, mcoOut},
 };
 const int CMD_COUNT = sizeof(CMDS) / sizeof(CMDS[0]);
@@ -339,7 +427,11 @@ void loop()
   }
   if (millis() - lastBtn >= 10) {
     lastBtn = millis();
-    if (pressed(PIN_BTN_USER, HIGH, hist)) breath.reset();   // nút USER: đo lại từ đầu
+    if (pressed(PIN_BTN_USER, HIGH, hist)) {   // nút USER: đo lại từ đầu, sang file mới
+      breath.reset();
+      cardStop();
+    }
   }
+  pollCard();
   pollScreen(fresh);
 }

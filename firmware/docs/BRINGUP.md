@@ -19,7 +19,7 @@ Làm từng mạch một. Bước nào sai thì dừng ở đó, đừng cắm t
 |---|---|---|
 | `imu` | MPU6050 (JP1) + chân INT | để yên \|a\| = 0,8–1,2 g |
 | `sys` | INA219 (shunt 0,22 ôm), đo pin, OLED | pin 3,0–4,2 V; đo pin lệch INA219 < 6 %; OLED hiện ô bàn cờ |
-| `sd` | thẻ microSD (JP2) | thẻ trả lời |
+| `sd` | thẻ microSD (JP2), thẻ FAT32 | báo dung lượng và số file vừa tạo; cắm thẻ vào máy tính thấy file NHIPnnnn.CSV |
 | `bt` rồi `chat` | HC-05 (JP3) | điện thoại ghép đôi, gõ chữ hai chiều |
 | `btn` | nút USER | |
 | `mco` | 8 MHz ở TP1 | đo bằng oscilloscope |

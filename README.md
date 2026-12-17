@@ -78,7 +78,9 @@ PlatformIO + STM32duino, in [`firmware/`](firmware/):
 
 - Reads the MPU-6050 FIFO at 50 Hz, filters all six axes and finds the breathing period with a combined autocorrelation
   over a 30 s window (6–40 breaths per minute). No number is shown while the wearer is moving.
-- Shows the result on the OLED and sends it over HC-05 every second. MicroSD logging is not written yet.
+- Shows the result on the OLED and sends it over HC-05 every second.
+- Logs raw 6-axis data and the breathing rate to MicroSD (FAT16/FAT32), one CSV file per measurement; at most the last 5 s are lost on power-off.
+- `compare` checks the result against a manual 60 s count (MAE, Bland–Altman); `power` measures the current in each MCU power mode.
 - Self-test for every hardware block (`all`), raw CSV logging (`log`); recorded data can be replayed through the same algorithm on a PC.
 
 ```powershell
@@ -115,7 +117,7 @@ Open `hardware/IMU_Breath.PrjPcb` in Altium Designer (24 or newer).
 - [x] PCB placement, routing, ground pour, DRC
 - [x] Gerber export (v1.3), boards ordered
 - [ ] Bring-up and power measurements
-- [ ] Firmware: written and tested on a PC, **not run on hardware yet**; SD logging still to do
+- [ ] Firmware: written and tested on a PC, **not run on hardware yet**
 
 ## Design notes and known risks
 
